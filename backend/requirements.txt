@@ -1,0 +1,71 @@
+# ============================================
+# English AI Communication App - Backend
+# Core Dependencies (Minimal for Development)
+# ============================================
+
+# Core Framework
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+python-multipart>=0.0.9
+
+# Database
+sqlalchemy[asyncio]>=2.0.30
+asyncpg>=0.29.0
+alembic>=1.13.0
+
+# Cache & Queue
+redis>=4.5.0,<5.0.0
+arq>=0.26.0
+hiredis>=2.3.0
+
+# Auth & Security
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+bcrypt>=4.1.0
+
+# HTTP & Networking
+httpx>=0.27.0
+aiohttp>=3.9.0
+websockets>=12.0
+tenacity>=8.2.0
+
+# Observability
+structlog>=24.1.0
+sentry-sdk[fastapi]>=2.0.0
+prometheus-client>=0.20.0
+
+# Utilities
+python-dateutil>=2.9.0
+pytz>=2024.1
+orjson>=3.10.0
+email-validator>=2.1.0
+phonenumbers>=8.13.0
+nanoid>=2.0.0
+
+# ============================================
+# AI Packages - Add later when needed
+# ============================================
+# langchain>=0.3.0
+# langchain-openai>=0.2.0
+# langchain-anthropic>=0.2.0
+# langgraph>=0.2.0
+# openai>=1.50.0
+# anthropic>=0.30.0
+# deepgram-sdk>=3.5.0
+# elevenlabs>=1.5.0
+# azure-cognitiveservices-speech>=1.40.0
+
+# ============================================
+# AWS Packages - Add later when needed
+# ============================================
+# boto3>=1.35.0
+# aioboto3>=13.0.0
+
+# ============================================
+# OpenTelemetry - Add later when needed
+# ============================================
+# opentelemetry-api>=1.25.0
+# opentelemetry-sdk>=1.25.0
+# opentelemetry-instrumentation-fastapi>=0.46b0
