@@ -20,6 +20,23 @@ WHAT IT DOES:
 Imports all model classes and exposes them via __all__ for clean imports.
 """
 
+from app.db.models.content import (
+    DailyChallenge,
+    Scenario,
+    Topic,
+    VocabularyList,
+)
+from app.db.models.conversation import (
+    Conversation,
+    ConversationMessage,
+    FeedbackReport,
+)
+from app.db.models.progress import (
+    DailyStats,
+    SkillHistory,
+    UserProgress,
+    UserStreak,
+)
 from app.db.models.user import (
     RefreshToken,
     User,
@@ -34,10 +51,18 @@ __all__ = [
     "UserProfile",
     "UserPreferences",
     "RefreshToken",
-    # Content Models (coming soon)
-    # "Topic",
-    # "Scenario",
-    # Conversation Models (coming soon)
-    # "Conversation",
-    # "ConversationMessage",
+    # Conversation Models
+    "Conversation",
+    "ConversationMessage",
+    "FeedbackReport",
+    # Content Models
+    "Topic",
+    "Scenario",
+    "VocabularyList",
+    "DailyChallenge",
+    # Progress Models
+    "UserProgress",
+    "DailyStats",
+    "UserStreak",
+    "SkillHistory",
 ]

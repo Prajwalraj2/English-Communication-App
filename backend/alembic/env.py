@@ -7,20 +7,37 @@ Configures Alembic for async SQLAlchemy migrations.
 import asyncio
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
+
+from alembic import context
+
+# Load environment variables
+from app.core.config import settings
 
 # Import your models' Base and all models here
 from app.db.base import Base
 
 # Import all models to ensure they're registered with Base.metadata
 # This is required for autogenerate to detect model changes
-from app.db.models import User, UserProfile, UserPreferences, RefreshToken  # noqa: F401
-
-# Load environment variables
-from app.core.config import settings
+from app.db.models import (  # noqa: F401
+    Conversation,
+    ConversationMessage,
+    DailyChallenge,
+    DailyStats,
+    FeedbackReport,
+    RefreshToken,
+    Scenario,
+    SkillHistory,
+    Topic,
+    User,
+    UserPreferences,
+    UserProfile,
+    UserProgress,
+    UserStreak,
+    VocabularyList,
+)
 
 # Alembic Config object
 config = context.config

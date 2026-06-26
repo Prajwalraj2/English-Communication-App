@@ -29,6 +29,10 @@ Adding New Modules:
 from fastapi import APIRouter
 
 from app.api.v1.auth.router import router as auth_router
+from app.api.v1.content.router import router as content_router
+from app.api.v1.conversations.router import router as conversations_router
+from app.api.v1.progress.router import router as progress_router
+from app.api.v1.users.router import router as users_router
 
 # Create main API v1 router
 api_router = APIRouter()
@@ -36,13 +40,13 @@ api_router = APIRouter()
 # Include module routers
 # Each module has its own prefix (e.g., /auth, /users)
 api_router.include_router(auth_router)
+api_router.include_router(users_router)
+api_router.include_router(conversations_router)
+api_router.include_router(content_router)
+api_router.include_router(progress_router)
 
 # Future modules will be added here:
-# api_router.include_router(users_router.router)
-# api_router.include_router(conversations_router.router)
-# api_router.include_router(content_router.router)
-# api_router.include_router(progress_router.router)
-# api_router.include_router(gamification_router.router)
-# api_router.include_router(payments_router.router)
-# api_router.include_router(notifications_router.router)
-# api_router.include_router(admin_router.router)
+# api_router.include_router(gamification_router)
+# api_router.include_router(payments_router)
+# api_router.include_router(notifications_router)
+# api_router.include_router(admin_router)

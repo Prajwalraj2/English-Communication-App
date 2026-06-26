@@ -4,8 +4,8 @@ FastAPI Application Entry Point
 Main application configuration, middleware setup, and router inclusion.
 """
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
 import structlog
 from fastapi import FastAPI, Request, status
@@ -115,7 +115,7 @@ def setup_middleware(app: FastAPI) -> None:
         """Log all incoming requests."""
         import time
 
-        from nanoid import generate
+        from nanoid import generate  # This is a dependency for the request logging middleware
 
         request_id = request.headers.get("X-Request-ID", generate(size=21))
         start_time = time.perf_counter()
@@ -145,6 +145,11 @@ def setup_middleware(app: FastAPI) -> None:
         return response
 
 
+# This is a custom exception handler for the application to handle application exceptions
+# It is used to return a structured error response to the client
+# It is also used to log the exception
+# It is also used to return a 500 Internal Server Error response to the client
+# It is also used to log the exception
 def setup_exception_handlers(app: FastAPI) -> None:
     """Configure exception handlers."""
 
@@ -218,6 +223,7 @@ def setup_routers(app: FastAPI) -> None:
 
     # API v1 routes - All versioned API endpoints
     from app.api.v1.router import api_router
+
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 

@@ -1,29 +1,66 @@
 """
 Security Utilities
+==================
 
-JWT token management and password hashing utilities.
+WHAT IT IS:
+-----------
+JWT token management and password hashing utilities for authentication.
+
+WHY IT'S IMPORTANT:
+-------------------
+Proper security is critical - passwords must be hashed (never stored plain),
+and JWTs must be signed and validated correctly.
+
+WHAT IT DOES:
+-------------
+- Password hashing using bcrypt (industry standard)
+- JWT access/refresh token creation and validation
+- Token pair generation for login responses
 """
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import bcrypt
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 
 from app.core.config import settings
 from app.core.exceptions import InvalidTokenError, TokenExpiredError
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a password against its hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+    """
+    Verify a password against its hash using bcrypt.
+
+    Args:
+        plain_password: The plain text password to verify
+        hashed_password: The bcrypt hash to check against
+
+    Returns:
+        True if password matches, False otherwise
+    """
+    password_bytes = plain_password.encode("utf-8")
+    hash_bytes = hashed_password.encode("utf-8")
+    return bcrypt.checkpw(password_bytes, hash_bytes)
 
 
 def get_password_hash(password: str) -> str:
-    """Generate password hash."""
-    return pwd_context.hash(password)
+    """
+    Generate bcrypt hash for a password.
+
+    Uses bcrypt with automatic salt generation.
+    Cost factor is 12 (good balance of security and speed).
+
+    Args:
+        password: Plain text password to hash
+
+    Returns:
+        Bcrypt hash string
+    """
+    password_bytes = password.encode("utf-8")
+    salt = bcrypt.gensalt(rounds=12)
+    hashed = bcrypt.hashpw(password_bytes, salt)
+    return hashed.decode("utf-8")
 
 
 def create_access_token(
@@ -45,9 +82,7 @@ def create_access_token(
     if expires_delta:
         expire = datetime.now(UTC) + expires_delta
     else:
-        expire = datetime.now(UTC) + timedelta(
-            minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
-        )
+        expire = datetime.now(UTC) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
 
     to_encode: dict[str, Any] = {
         "sub": str(subject),

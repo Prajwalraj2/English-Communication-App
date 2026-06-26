@@ -5,11 +5,19 @@ Common base schemas for request/response models.
 """
 
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
 
+# This is a base schema for all request/response models
+# It is used to define the common configuration for all request/response models
+# It is also used to define the common fields for all request/response models
+# It is also used to define the common validation for all request/response models
+# It is also used to define the common serialization for all request/response models
+# It is also used to define the common deserialization for all request/response models
+# It is also used to define the common validation for all request/response models
+# It is also used to define the common serialization for all request/response models
+# It is also used to define the common deserialization for all request/response models
 class BaseSchema(BaseModel):
     """Base schema with common configuration."""
 

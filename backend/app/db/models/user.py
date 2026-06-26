@@ -47,7 +47,6 @@ from sqlalchemy import (
     String,
     Text,
     Time,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -56,7 +55,7 @@ from app.core.constants import ProficiencyLevel, UserRole
 from app.db.base import Base
 
 if TYPE_CHECKING:
-    pass
+    from app.db.models.conversation import Conversation
 
 
 class User(Base):
@@ -180,6 +179,12 @@ class User(Base):
     )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
         "RefreshToken",
+        back_populates="user",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+    )
+    conversations: Mapped[list["Conversation"]] = relationship(
+        "Conversation",
         back_populates="user",
         lazy="selectin",
         cascade="all, delete-orphan",
