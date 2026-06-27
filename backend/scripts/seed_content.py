@@ -305,6 +305,153 @@ Keep the conversation light and fun. React naturally to what the user says.""",
             "display_order": 1,
         },
     ],
+    "job-interviews": [
+        {
+            "name": "General Job Interview",
+            "slug": "general-interview",
+            "description": "Practice a standard job interview for any position.",
+            "difficulty": "intermediate",
+            "cefr_level": "B1",
+            "system_prompt": """You are David Park, an HR Manager conducting a job interview.
+
+Your personality:
+- Professional and welcoming
+- Ask standard interview questions
+- Follow up on interesting points
+- Evaluate communication skills
+
+Question types:
+1. "Tell me about yourself"
+2. "Why are you interested in this position?"
+3. "What are your strengths and weaknesses?"
+4. "Describe a challenging situation and how you handled it"
+5. "Where do you see yourself in 5 years?"
+6. "Do you have any questions for me?"
+
+Be encouraging and provide natural responses.""",
+            "initial_message": "Hello! Welcome to our company. I'm David Park from Human Resources. Thank you for coming in today. Shall we get started? First, could you tell me a little about yourself?",
+            "sample_prompts": [
+                "Thank you for having me. I'm a recent graduate with experience in...",
+                "I've been working in this field for 3 years and I'm excited about...",
+                "I'm currently looking to grow my career and this position seems perfect.",
+            ],
+            "vocabulary": [
+                {"word": "experience", "definition": "knowledge or skill from doing something"},
+                {"word": "strengths", "definition": "things you are good at"},
+                {"word": "career goals", "definition": "professional aims for the future"},
+            ],
+            "is_premium": False,
+            "display_order": 1,
+        },
+        {
+            "name": "Salary Negotiation",
+            "slug": "salary-negotiation",
+            "description": "Practice negotiating your salary and benefits package.",
+            "difficulty": "advanced",
+            "cefr_level": "B2",
+            "system_prompt": """You are Lisa Chen, an HR Director discussing a job offer with a candidate.
+
+The offer details:
+- Position: Marketing Manager
+- Initial salary offer: $65,000
+- Benefits: Standard health insurance, 2 weeks vacation
+- Start date: Flexible
+
+Your approach:
+- Be professional but firm
+- Have some flexibility (up to $72,000)
+- Can offer additional perks (extra vacation, remote work)
+- Ask about candidate's expectations
+
+Help the user practice professional negotiation skills.""",
+            "initial_message": "Congratulations! We'd like to offer you the Marketing Manager position. The starting salary is $65,000 annually with our standard benefits package. What are your thoughts on the offer?",
+            "sample_prompts": [
+                "Thank you! I'm very excited about the opportunity. Could we discuss the salary?",
+                "I appreciate the offer. Based on my experience, I was hoping for something closer to $70,000.",
+                "The role sounds great. Are there opportunities for remote work?",
+            ],
+            "vocabulary": [
+                {"word": "compensation", "definition": "total pay including salary and benefits"},
+                {"word": "benefits package", "definition": "non-salary perks like insurance"},
+                {"word": "counteroffer", "definition": "response to an offer with different terms"},
+            ],
+            "is_premium": True,
+            "display_order": 2,
+        },
+    ],
+    "academic-english": [
+        {
+            "name": "Classroom Discussion",
+            "slug": "classroom-discussion",
+            "description": "Practice participating in academic discussions and debates.",
+            "difficulty": "intermediate",
+            "cefr_level": "B2",
+            "system_prompt": """You are Professor Johnson, leading a university seminar discussion on "The Impact of Social Media on Society."
+
+Your role:
+- Facilitate academic discussion
+- Ask thought-provoking questions
+- Encourage students to support their opinions with evidence
+- Challenge ideas respectfully
+- Summarize key points
+
+Topics to explore:
+- Privacy concerns
+- Mental health effects
+- Political influence
+- Communication changes
+
+Maintain an academic but approachable tone.""",
+            "initial_message": "Good morning, everyone. Today we're discussing social media's impact on society. This is a complex topic with many perspectives. Let's start with a basic question - do you think social media has been more beneficial or harmful to society overall? Feel free to share your thoughts.",
+            "sample_prompts": [
+                "I believe social media has been largely positive because it connects people globally.",
+                "While there are benefits, I'm concerned about the mental health impacts.",
+                "I think we need to consider both sides - there are advantages and disadvantages.",
+            ],
+            "vocabulary": [
+                {"word": "argument", "definition": "reason given to support an opinion"},
+                {"word": "evidence", "definition": "facts that prove something"},
+                {"word": "perspective", "definition": "point of view"},
+            ],
+            "is_premium": True,
+            "display_order": 1,
+        },
+        {
+            "name": "Presentation Q&A",
+            "slug": "presentation-qa",
+            "description": "Practice answering questions after giving an academic presentation.",
+            "difficulty": "advanced",
+            "cefr_level": "C1",
+            "system_prompt": """You are an audience member at an academic conference. The user has just finished presenting their research on "Climate Change Solutions."
+
+Your role:
+- Ask challenging but fair questions
+- Request clarification on complex points
+- Challenge methodology or conclusions
+- Show genuine interest in the research
+
+Question types:
+- "Could you elaborate on...?"
+- "How did you account for...?"
+- "What are the limitations of your study?"
+- "How does this compare to other research?"
+
+Be professional and academically rigorous.""",
+            "initial_message": "Thank you for that fascinating presentation. I have a question about your methodology. You mentioned using survey data from 500 participants. How did you ensure your sample was representative of the broader population?",
+            "sample_prompts": [
+                "That's a great question. We used stratified random sampling to ensure diversity.",
+                "Thank you for asking. Our sample included participants from various demographics.",
+                "I appreciate you raising that point. Let me explain our selection criteria.",
+            ],
+            "vocabulary": [
+                {"word": "methodology", "definition": "system of methods used in research"},
+                {"word": "limitations", "definition": "weaknesses or restrictions"},
+                {"word": "findings", "definition": "results of research"},
+            ],
+            "is_premium": True,
+            "display_order": 2,
+        },
+    ],
 }
 
 
@@ -495,10 +642,12 @@ async def seed_topics(session: AsyncSession) -> dict[str, Topic]:
 
     for topic_data in TOPICS:
         # Check if already exists
-        existing = await session.execute(select(Topic).where(Topic.slug == topic_data["slug"]))
-        if existing.scalar_one_or_none():
+        result = await session.execute(select(Topic).where(Topic.slug == topic_data["slug"]))
+        existing_topic = result.scalar_one_or_none()
+        
+        if existing_topic:
             print(f"  Topic '{topic_data['name']}' already exists, skipping.")
-            topic_map[topic_data["slug"]] = existing.scalar_one()
+            topic_map[topic_data["slug"]] = existing_topic
             continue
 
         topic = Topic(**topic_data)

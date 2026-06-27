@@ -537,4 +537,157 @@ class ProgressService:
         )
         self.session.add(history)
         await self.session.flush()
-        await self.session.commit()
+
+    # ========================================
+    # Comprehensive Update After Conversation
+    # ========================================
+
+    async def update_after_conversation(
+        self,
+        user_id: UUID,
+        conversation_id: UUID,
+        word_count: int,
+        duration_seconds: int,
+        scores: dict,
+    ) -> dict:
+        """
+        Update all progress after a conversation turn.
+
+        This is the main entry point called by ConversationService.
+        It updates:
+        - Daily stats (conversations, messages, words, time)
+        - Skill progress (grammar, vocabulary, fluency, pronunciation)
+        - Skill history (for charts)
+        - Streak (consecutive practice days)
+        - XP earned
+
+        Args:
+            user_id: User's ID
+            conversation_id: Current conversation ID
+            word_count: Words spoken by user in this message
+            duration_seconds: Approximate duration of this turn
+            scores: Dict with grammar_score, vocabulary_score, fluency_score, pronunciation_score
+
+        Returns:
+            Dict with xp_earned, streak_updated, daily_goal_met
+        """
+        import structlog
+        logger = structlog.get_logger()
+
+        # Calculate XP based on activity
+        base_xp = 10  # Base XP for any conversation turn
+        word_bonus = word_count // 10  # +1 XP per 10 words
+        time_bonus = duration_seconds // 60  # +1 XP per minute
+
+        # Score bonuses
+        avg_score = (
+            scores.get("grammar_score", 0) +
+            scores.get("vocabulary_score", 0) +
+            scores.get("fluency_score", 0)
+        ) // 3
+
+        if avg_score >= 90:
+            score_bonus = 15
+        elif avg_score >= 80:
+            score_bonus = 10
+        elif avg_score >= 70:
+            score_bonus = 5
+        else:
+            score_bonus = 0
+
+        xp_earned = base_xp + word_bonus + time_bonus + score_bonus
+        coins_earned = xp_earned // 5  # 1 coin per 5 XP
+
+        practice_minutes = max(1, duration_seconds // 60)  # Minimum 1 minute
+
+        # 1. Update daily stats
+        await self.update_daily_stats(
+            user_id=user_id,
+            conversations=0,  # Will be updated separately when conversation ends
+            messages=1,
+            minutes=practice_minutes,
+            words=word_count,
+            xp=xp_earned,
+            coins=coins_earned,
+            scores={
+                "pronunciation": scores.get("pronunciation_score", 0),
+                "grammar": scores.get("grammar_score", 0),
+                "vocabulary": scores.get("vocabulary_score", 0),
+                "fluency": scores.get("fluency_score", 0),
+            },
+        )
+
+        # 2. Update skill progress for each skill
+        skill_mapping = {
+            "grammar": scores.get("grammar_score", 0),
+            "vocabulary": scores.get("vocabulary_score", 0),
+            "fluency": scores.get("fluency_score", 0),
+            "pronunciation": scores.get("pronunciation_score", 0),
+        }
+
+        for skill, score in skill_mapping.items():
+            if score > 0:
+                await self.update_skill_progress(
+                    user_id=user_id,
+                    skill=skill,
+                    score=score,
+                    session_minutes=practice_minutes,
+                )
+
+                # Record in history
+                await self.record_skill_score(
+                    user_id=user_id,
+                    skill=skill,
+                    score=score,
+                    conversation_id=conversation_id,
+                )
+
+        # Calculate and update overall score
+        valid_scores = [s for s in skill_mapping.values() if s > 0]
+        if valid_scores:
+            overall_score = sum(valid_scores) // len(valid_scores)
+            await self.update_skill_progress(
+                user_id=user_id,
+                skill="overall",
+                score=overall_score,
+                session_minutes=practice_minutes,
+            )
+
+        # 3. Update streak
+        streak = await self.update_streak(user_id)
+
+        # 4. Get daily goal status
+        today_stats = await self.get_daily_stats(user_id, date.today())
+        daily_goal_met = today_stats.daily_goal_met if today_stats else False
+
+        logger.info(
+            "Progress updated after conversation",
+            user_id=str(user_id),
+            conversation_id=str(conversation_id),
+            xp_earned=xp_earned,
+            streak=streak.current_streak,
+            daily_goal_met=daily_goal_met,
+        )
+
+        return {
+            "xp_earned": xp_earned,
+            "coins_earned": coins_earned,
+            "current_streak": streak.current_streak,
+            "daily_goal_met": daily_goal_met,
+            "skills_updated": list(skill_mapping.keys()),
+        }
+
+    async def update_conversation_completed(
+        self,
+        user_id: UUID,
+        conversation_id: UUID,
+    ) -> None:
+        """
+        Mark a conversation as completed in daily stats.
+
+        Called when conversation ends (not after every message).
+        """
+        await self.update_daily_stats(
+            user_id=user_id,
+            conversations=1,
+        )

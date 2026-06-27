@@ -60,13 +60,20 @@ from app.ai.orchestration.graph import get_conversation_graph
 from app.ai.orchestration.states import (
     ConversationState,
     ConversationType as AIConversationType,
+    ScenarioContext,
     UserContext,
     UserLevel,
     create_initial_state,
 )
 
+# Content models for scenario loading
+from app.db.models.content import Scenario
+
 # Storage Service import
 from app.services.storage import get_storage_service
+
+# Progress Service import
+from app.api.v1.progress.service import ProgressService
 
 logger = structlog.get_logger()
 
@@ -344,11 +351,22 @@ class ConversationService:
 
         await self.session.commit()
 
+        # Update user progress (streak, skills, daily stats, XP)
+        progress_result = await self._update_user_progress(
+            user_id=user_id,
+            conversation_id=conversation_id,
+            word_count=word_count,
+            processing_time_ms=processing_time_ms,
+            feedback_data=feedback_data,
+        )
+
         logger.info(
             "AI response generated",
             conversation_id=str(conversation_id),
             processing_time_ms=processing_time_ms,
             has_feedback=feedback is not None,
+            xp_earned=progress_result.get("xp_earned", 0),
+            streak=progress_result.get("current_streak", 0),
         )
 
         return AIResponse(
@@ -399,12 +417,60 @@ class ConversationService:
             AIConversationType.FREE_TALK
         )
 
+        # Load scenario if specified
+        scenario_context = None
+        if conversation.scenario_id:
+            scenario_context = await self._load_scenario_context(conversation.scenario_id)
+            if scenario_context:
+                ai_conv_type = AIConversationType.SCENARIO
+
         return create_initial_state(
             session_id=conversation.session_id,
             conversation_id=str(conversation.id),
             user_context=user_context,
             conversation_type=ai_conv_type,
+            scenario_context=scenario_context,
         )
+
+    async def _load_scenario_context(
+        self,
+        scenario_id: UUID,
+    ) -> ScenarioContext | None:
+        """
+        Load scenario from database and create ScenarioContext.
+        
+        This enables the AI to use scenario-specific system prompts
+        and initial messages for role-play conversations.
+        """
+        try:
+            query = select(Scenario).where(Scenario.id == scenario_id)
+            result = await self.session.execute(query)
+            scenario = result.scalar_one_or_none()
+            
+            if not scenario:
+                logger.warning(
+                    "Scenario not found",
+                    scenario_id=str(scenario_id),
+                )
+                return None
+            
+            return ScenarioContext(
+                scenario_id=str(scenario.id),
+                scenario_name=scenario.name,
+                system_prompt=scenario.system_prompt,
+                initial_message=scenario.initial_message or "",
+                difficulty=scenario.difficulty or "intermediate",
+                vocabulary=scenario.vocabulary or [],
+                sample_prompts=scenario.sample_prompts or [],
+                context_variables=scenario.context or {},
+            )
+        except Exception as e:
+            logger.error(
+                "Failed to load scenario",
+                scenario_id=str(scenario_id),
+                error=str(e),
+            )
+            return None
 
     async def _process_ai_turn(
         self,
@@ -512,6 +578,61 @@ class ConversationService:
             ]
         
         return suggestions[:3]  # Return top 3
+
+    async def _update_user_progress(
+        self,
+        user_id: UUID,
+        conversation_id: UUID,
+        word_count: int,
+        processing_time_ms: int,
+        feedback_data: dict | None,
+    ) -> dict:
+        """
+        Update user progress after each conversation turn.
+        
+        Updates:
+        - Daily stats (messages, words, time, XP)
+        - Skill progress (grammar, vocabulary, fluency)
+        - Skill history (for charts)
+        - Streak (consecutive practice days)
+        """
+        # Extract scores from feedback
+        scores = {}
+        if feedback_data:
+            scores = {
+                "grammar_score": feedback_data.get("grammar", 0),
+                "vocabulary_score": feedback_data.get("vocabulary", 0),
+                "fluency_score": feedback_data.get("fluency", 0),
+                "pronunciation_score": feedback_data.get("pronunciation", 0),
+            }
+        
+        # Estimate duration from processing time (assume user took ~3x processing time)
+        estimated_duration = (processing_time_ms * 3) // 1000  # Convert to seconds
+        
+        try:
+            # Use ProgressService for the update
+            progress_service = ProgressService(self.session)
+            result = await progress_service.update_after_conversation(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                word_count=word_count,
+                duration_seconds=estimated_duration,
+                scores=scores,
+            )
+            return result
+        except Exception as e:
+            logger.error(
+                "Failed to update progress",
+                user_id=str(user_id),
+                conversation_id=str(conversation_id),
+                error=str(e),
+            )
+            # Return empty result on error - don't fail the whole request
+            return {
+                "xp_earned": 0,
+                "current_streak": 0,
+                "daily_goal_met": False,
+            }
 
     def _serialize_ai_state(self, state: dict) -> dict:
         """Serialize AI state for database storage."""
@@ -704,6 +825,25 @@ class ConversationService:
         await self.session.flush()
         await self.session.refresh(conversation)
         await self.session.commit()
+
+        # Update progress: increment conversations_count in daily stats
+        try:
+            progress_service = ProgressService(self.session)
+            await progress_service.update_conversation_completed(
+                user_id=user_id,
+                conversation_id=conversation_id,
+            )
+            logger.info(
+                "Conversation completed - progress updated",
+                conversation_id=str(conversation_id),
+                duration_seconds=duration,
+            )
+        except Exception as e:
+            logger.error(
+                "Failed to update progress on conversation end",
+                conversation_id=str(conversation_id),
+                error=str(e),
+            )
 
         return ConversationResponse.model_validate(conversation)
 
