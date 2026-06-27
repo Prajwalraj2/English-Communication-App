@@ -60,22 +60,59 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=7)
 
-    # AI Services - STT (commented out until packages added)
-    DEEPGRAM_API_KEY: str | None = Field(default=None)
+    # ========================================
+    # AI Provider Selection
+    # ========================================
+    STT_PROVIDER: str = Field(default="deepgram", description="STT provider: deepgram, whisper")
+    LLM_PROVIDER: str = Field(default="openai", description="LLM provider: openai, anthropic")
+    TTS_PROVIDER: str = Field(default="elevenlabs", description="TTS provider: elevenlabs, azure")
+
+    # ========================================
+    # AI Services - API Keys
+    # ========================================
+    # OpenAI (LLM + Whisper STT)
     OPENAI_API_KEY: str | None = Field(default=None)
+    OPENAI_MODEL: str = Field(default="gpt-4o", description="OpenAI model to use")
+    OPENAI_TEMPERATURE: float = Field(default=0.7, description="LLM temperature")
+    OPENAI_MAX_TOKENS: int = Field(default=500, description="Max tokens for response")
 
-    # AI Services - LLM
+    # Anthropic (Alternative LLM)
     ANTHROPIC_API_KEY: str | None = Field(default=None)
+    ANTHROPIC_MODEL: str = Field(default="claude-3-5-sonnet-20240620")
 
-    # AI Services - TTS
+    # Deepgram (STT)
+    DEEPGRAM_API_KEY: str | None = Field(default=None)
+    DEEPGRAM_MODEL: str = Field(default="nova-2", description="Deepgram model")
+
+    # ElevenLabs (TTS)
     ELEVENLABS_API_KEY: str | None = Field(default=None)
-    ELEVENLABS_VOICE_ID: str | None = Field(default=None)
+    ELEVENLABS_VOICE_ID: str = Field(
+        default="EXAVITQu4vr4xnSDxMaL",
+        description="Default ElevenLabs voice ID (Sarah)"
+    )
+    ELEVENLABS_MODEL: str = Field(default="eleven_turbo_v2_5", description="ElevenLabs model")
 
-    # AI Services - Pronunciation Assessment
+    # Azure (Pronunciation Assessment - Optional)
     AZURE_SPEECH_KEY: str | None = Field(default=None)
     AZURE_SPEECH_REGION: str = Field(default="eastus")
 
-    # AWS (commented out until packages added)
+    # ========================================
+    # Cloudflare R2 Storage (S3-compatible)
+    # ========================================
+    R2_ACCOUNT_ID: str | None = Field(default=None, description="Cloudflare account ID")
+    R2_ACCESS_KEY_ID: str | None = Field(default=None, description="R2 API access key")
+    R2_SECRET_ACCESS_KEY: str | None = Field(default=None, description="R2 API secret key")
+    R2_BUCKET_NAME: str = Field(default="speakeasy", description="R2 bucket name")
+    R2_PUBLIC_URL: str | None = Field(default=None, description="R2 public URL for CDN access")
+
+    @property
+    def r2_endpoint_url(self) -> str | None:
+        """Get R2 S3-compatible endpoint URL."""
+        if self.R2_ACCOUNT_ID:
+            return f"https://{self.R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+        return None
+
+    # AWS (kept for future use)
     AWS_ACCESS_KEY_ID: str | None = Field(default=None)
     AWS_SECRET_ACCESS_KEY: str | None = Field(default=None)
     AWS_REGION: str = Field(default="ap-south-1")

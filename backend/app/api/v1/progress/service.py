@@ -44,7 +44,7 @@ from app.db.models.progress import (
     UserProgress,
     UserStreak,
 )
-from app.db.models.user import User, UserProfile
+from app.db.models.user import UserProfile
 
 # Skills we track
 SKILLS = ["overall", "pronunciation", "grammar", "vocabulary", "fluency", "listening"]

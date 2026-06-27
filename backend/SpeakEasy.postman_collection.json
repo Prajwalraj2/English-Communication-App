@@ -1,0 +1,383 @@
+{
+  "info": {
+    "name": "English AI Communication App",
+    "description": "Full API test collection. Auth tokens and conversation IDs are auto-captured into collection variables — run requests top-to-bottom and everything chains automatically.\n\n**Setup:** Run `Auth > Register` (or `Login`) first. The access token is saved automatically and used by all protected requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000", "type": "string" },
+    { "key": "wsUrl", "value": "ws://localhost:8000", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" },
+    { "key": "conversationId", "value": "", "type": "string" },
+    { "key": "testEmail", "value": "prajwal@test.com", "type": "string" },
+    { "key": "testPassword", "value": "Test1234", "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.tokens) {",
+                  "  pm.collectionVariables.set('accessToken', res.tokens.access_token);",
+                  "  pm.collectionVariables.set('refreshToken', res.tokens.refresh_token);",
+                  "  console.log('Tokens saved');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"full_name\": \"Prajwal Raj\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.tokens) {",
+                  "  pm.collectionVariables.set('accessToken', res.tokens.access_token);",
+                  "  pm.collectionVariables.set('refreshToken', res.tokens.refresh_token);",
+                  "  console.log('Tokens saved');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
+          }
+        },
+        {
+          "name": "Get Current User (me)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "me"] }
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.access_token) pm.collectionVariables.set('accessToken', res.access_token);",
+                  "if (res.refresh_token) pm.collectionVariables.set('refreshToken', res.refresh_token);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/refresh", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "refresh"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/users/profile", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "profile"] }
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"full_name\": \"Prajwal Raj\",\n  \"current_level\": \"B1\",\n  \"daily_goal_minutes\": 15\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/users/profile", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "profile"] }
+          }
+        },
+        {
+          "name": "Get Preferences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/users/preferences", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "preferences"] }
+          }
+        },
+        {
+          "name": "Update Preferences",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"theme\": \"dark\",\n  \"voice_speed\": 0.9,\n  \"correction_frequency\": \"balanced\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/users/preferences", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "preferences"] }
+          }
+        },
+        {
+          "name": "Get Full User Data",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Conversations (AI Core)",
+      "item": [
+        {
+          "name": "1. Create Conversation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.id) {",
+                  "  pm.collectionVariables.set('conversationId', res.id);",
+                  "  console.log('conversationId saved: ' + res.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"conversation_type\": \"free_talk\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations"] }
+          }
+        },
+        {
+          "name": "2. Send Message (LLM + Assessment + TTS + R2)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"content\": \"Hello! I want to practice my English today. Can we talk about travel?\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations", "{{conversationId}}", "messages"] },
+            "description": "Look for: message.content (GPT-4o reply), feedback scores, and audio_url (R2 link — paste in browser to hear it)."
+          }
+        },
+        {
+          "name": "3. Get Conversation + Messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations", "{{conversationId}}"] }
+          }
+        },
+        {
+          "name": "4. Get Messages Only",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/messages", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations", "{{conversationId}}", "messages"] }
+          }
+        },
+        {
+          "name": "5. End Conversation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"generate_summary\": true\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/end", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations", "{{conversationId}}", "end"] }
+          }
+        },
+        {
+          "name": "6. Get Session Feedback",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}/feedback", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations", "{{conversationId}}", "feedback"] }
+          }
+        },
+        {
+          "name": "List Conversations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations?page=1&page_size=20", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations"], "query": [{ "key": "page", "value": "1" }, { "key": "page_size", "value": "20" }] }
+          }
+        },
+        {
+          "name": "Bookmark Conversation",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"is_bookmarked\": true,\n  \"user_notes\": \"Good travel conversation\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations", "{{conversationId}}"] }
+          }
+        },
+        {
+          "name": "Delete Conversation",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/conversations/{{conversationId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "conversations", "{{conversationId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "WebSocket (Real-time)",
+      "item": [
+        {
+          "name": "WS Conversation",
+          "protocolProfileBehavior": { "disableBodyPruning": true },
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{wsUrl}}/ws/conversation/{{conversationId}}?token={{accessToken}}", "host": ["{{wsUrl}}"], "path": ["ws", "conversation", "{{conversationId}}"], "query": [{ "key": "token", "value": "{{accessToken}}" }] },
+            "description": "WebSocket endpoint. After connecting, send the messages below.\n\n**Send (text test):**\n{\"type\": \"text_message\", \"data\": {\"text\": \"Hello, how are you today?\"}}\n\n**Keep-alive:**\n{\"type\": \"ping\"}\n\n**End:**\n{\"type\": \"end_conversation\"}\n\nWatch the stream back: connected -> response_start -> response_token (many) -> response_complete (has audio_url) -> audio_ready -> feedback"
+          }
+        },
+        {
+          "name": "WS Stats (HTTP)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/ws/stats", "host": ["{{baseUrl}}"], "path": ["ws", "stats"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Progress",
+      "item": [
+        {
+          "name": "Progress Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/progress", "host": ["{{baseUrl}}"], "path": ["api", "v1", "progress"] }
+          }
+        },
+        {
+          "name": "Streak",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/progress/streak", "host": ["{{baseUrl}}"], "path": ["api", "v1", "progress", "streak"] }
+          }
+        },
+        {
+          "name": "All Skills",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/progress/skills", "host": ["{{baseUrl}}"], "path": ["api", "v1", "progress", "skills"] }
+          }
+        },
+        {
+          "name": "Today's Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/progress/today", "host": ["{{baseUrl}}"], "path": ["api", "v1", "progress", "today"] }
+          }
+        },
+        {
+          "name": "Weekly Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/progress/week", "host": ["{{baseUrl}}"], "path": ["api", "v1", "progress", "week"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Content (Public)",
+      "item": [
+        {
+          "name": "List Topics",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/content/topics", "host": ["{{baseUrl}}"], "path": ["api", "v1", "content", "topics"] }
+          }
+        },
+        {
+          "name": "List Scenarios",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/content/scenarios", "host": ["{{baseUrl}}"], "path": ["api", "v1", "content", "scenarios"] }
+          }
+        },
+        {
+          "name": "List Vocabulary",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/content/vocabulary", "host": ["{{baseUrl}}"], "path": ["api", "v1", "content", "vocabulary"] }
+          }
+        },
+        {
+          "name": "Today's Challenge",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/content/challenges/today", "host": ["{{baseUrl}}"], "path": ["api", "v1", "content", "challenges", "today"] }
+          }
+        }
+      ]
+    }
+  ]
+}

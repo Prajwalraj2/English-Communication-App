@@ -85,17 +85,23 @@ class MessageCreate(ConversationBaseSchema):
     Create a new message in a conversation.
 
     Used when user sends a text/voice message.
+    For voice messages, either provide audio_url (pre-uploaded to S3)
+    or audio_base64 (for direct audio upload).
     """
 
     content: str = Field(
         ...,
         min_length=1,
         max_length=5000,
-        description="Message text content",
+        description="Message text content (can be transcription for voice)",
     )
     audio_url: str | None = Field(
         None,
-        description="S3 URL if voice message",
+        description="S3 URL if voice message was pre-uploaded",
+    )
+    audio_base64: str | None = Field(
+        None,
+        description="Base64-encoded audio data for direct upload",
     )
     audio_duration_ms: int | None = Field(
         None,
@@ -112,6 +118,14 @@ class MessageCreate(ConversationBaseSchema):
         le=1,
         description="STT confidence score (0-1)",
     )
+
+    @property
+    def audio_data(self) -> bytes | None:
+        """Decode base64 audio to bytes if provided."""
+        if self.audio_base64:
+            import base64
+            return base64.b64decode(self.audio_base64)
+        return None
 
 
 class MessageResponse(ConversationBaseSchema):

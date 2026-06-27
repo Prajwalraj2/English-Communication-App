@@ -58,6 +58,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Shutdown
     logger.info("Shutting down application")
 
+    # Close AI providers
+    try:
+        from app.ai.factory import AIServiceFactory
+        await AIServiceFactory.close_all()
+        logger.info("AI providers closed")
+    except Exception as e:
+        logger.warning("Failed to close AI providers", error=str(e))
+
     # Close database connections
     from app.db.session import engine
 
@@ -225,6 +233,11 @@ def setup_routers(app: FastAPI) -> None:
     from app.api.v1.router import api_router
 
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    # WebSocket routes for real-time voice conversations
+    from app.websocket.routes import router as ws_router
+
+    app.include_router(ws_router, prefix="/ws", tags=["WebSocket"])
 
 
 # Create application instance

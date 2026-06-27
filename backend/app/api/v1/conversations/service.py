@@ -11,22 +11,25 @@ WHY IT'S IMPORTANT:
 -------------------
 1. Core Feature: Conversations are the main user interaction
 2. Business Rules: Enforces limits, validation, scoring logic
-3. AI Integration: Interface point for AI services (placeholder)
+3. AI Integration: Uses LangGraph for conversation orchestration
 4. Analytics: Tracks usage and performance metrics
 
 WHAT IT DOES:
 -------------
 - Start new conversations with unique session IDs
-- Add messages (user + AI responses)
+- Add messages (user + AI responses via LangGraph)
 - End conversations with summary generation
 - List and filter conversation history
 - Bookmark and annotate conversations
-- Generate feedback (placeholder for AI integration)
+- Generate real-time feedback using AI assessment
 """
 
 import secrets
+import structlog
+import time
 from datetime import UTC, datetime
 from uuid import UUID
+from typing import Any
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,6 +54,21 @@ from app.db.models.conversation import (
     ConversationMessage,
     FeedbackReport,
 )
+
+# AI Integration imports
+from app.ai.orchestration.graph import get_conversation_graph
+from app.ai.orchestration.states import (
+    ConversationState,
+    ConversationType as AIConversationType,
+    UserContext,
+    UserLevel,
+    create_initial_state,
+)
+
+# Storage Service import
+from app.services.storage import get_storage_service
+
+logger = structlog.get_logger()
 
 
 class ConversationService:
@@ -201,14 +219,15 @@ class ConversationService:
         data: MessageCreate,
     ) -> AIResponse:
         """
-        Add user message and generate AI response.
+        Add user message and generate AI response using LangGraph.
 
         This is the main conversation turn:
         1. Validate conversation is active
-        2. Add user message
-        3. Generate AI response (placeholder)
-        4. Generate feedback (placeholder)
-        5. Return AI response with feedback
+        2. Add user message to database
+        3. Generate AI response using LangGraph orchestration
+        4. Generate assessment feedback
+        5. Store AI response and feedback
+        6. Return AI response with feedback
 
         Args:
             user_id: Authenticated user's ID
@@ -216,8 +235,11 @@ class ConversationService:
             data: User's message content
 
         Returns:
-            AIResponse with assistant message and optional feedback
+            AIResponse with assistant message and feedback
         """
+        import time
+        start_time = time.time()
+
         # Get and validate conversation
         query = select(Conversation).where(
             and_(
@@ -254,15 +276,48 @@ class ConversationService:
         )
         self.session.add(user_message)
 
-        # Generate AI response (placeholder - will integrate LangGraph later)
-        ai_content = self._generate_placeholder_response(data.content)
+        # Get or create conversation state for AI processing
+        ai_state = await self._get_or_create_ai_state(conversation, user_id)
 
+        # Process turn through LangGraph
+        ai_result = await self._process_ai_turn(ai_state, data.content, data.audio_data)
+
+        processing_time_ms = int((time.time() - start_time) * 1000)
+
+        # Extract AI response
+        ai_content = ai_result.get("response_text", "I understand. Please continue.")
+        ai_audio = ai_result.get("response_audio")
+        feedback_data = ai_result.get("feedback")
+
+        # Upload audio to R2 storage if available
+        audio_url = None
+        if ai_audio:
+            storage = get_storage_service()
+            # Generate a temporary message ID for storage
+            temp_message_id = f"msg_{int(time.time() * 1000)}_{secrets.token_hex(4)}"
+            audio_url = await storage.upload_audio(
+                audio_bytes=ai_audio,
+                conversation_id=str(conversation_id),
+                message_id=temp_message_id,
+            )
+            logger.info(
+                "Audio uploaded to R2",
+                conversation_id=str(conversation_id),
+                audio_url=audio_url,
+            )
+
+        # Create AI message
         ai_message = ConversationMessage(
             conversation_id=conversation_id,
             role="assistant",
             content=ai_content,
+            audio_url=audio_url,  # Store the R2 URL
             sequence_number=current_count + 2,
-            processing_time_ms=100,  # Placeholder
+            processing_time_ms=processing_time_ms,
+            extra_data={
+                "model": "gpt-4o",
+                "has_audio": audio_url is not None,
+            },
         )
         self.session.add(ai_message)
 
@@ -276,79 +331,166 @@ class ConversationService:
         await self.session.refresh(user_message)
         await self.session.refresh(ai_message)
 
-        # Generate feedback for user message (placeholder)
-        feedback = await self._generate_placeholder_feedback(
+        # Store feedback in database
+        feedback = await self._store_feedback(
             conversation_id,
             user_message.id,
-            data.content,
+            feedback_data,
         )
 
+        # Store conversation state for next turn
+        conversation.extra_data = conversation.extra_data or {}
+        conversation.extra_data["ai_state"] = self._serialize_ai_state(ai_result.get("state", {}))
+
         await self.session.commit()
+
+        logger.info(
+            "AI response generated",
+            conversation_id=str(conversation_id),
+            processing_time_ms=processing_time_ms,
+            has_feedback=feedback is not None,
+        )
 
         return AIResponse(
             message=MessageResponse.model_validate(ai_message),
             feedback=feedback,
-            audio_url=None,  # TTS URL would go here
-            suggestions=[
-                "Tell me more about that.",
-                "What do you think?",
-                "Can you give an example?",
-            ],
+            audio_url=audio_url,  # R2 CDN URL for audio playback
+            suggestions=self._generate_suggestions(feedback_data),
         )
 
-    def _generate_placeholder_response(self, user_input: str) -> str:
+    async def _get_or_create_ai_state(
+        self,
+        conversation: Conversation,
+        user_id: UUID,
+    ) -> ConversationState:
         """
-        Generate placeholder AI response.
+        Get existing AI state from conversation or create new one.
+        
+        Maintains conversation context across turns.
+        """
+        # Check for existing state in conversation extra_data
+        existing_state = None
+        if conversation.extra_data and "ai_state" in conversation.extra_data:
+            existing_state = self._deserialize_ai_state(conversation.extra_data["ai_state"])
+            if existing_state:
+                return existing_state
 
-        TODO: Replace with actual LangGraph integration.
+        # Create new state for this conversation
+        user_context = UserContext(
+            user_id=str(user_id),
+            display_name="Learner",  # TODO: Get from user profile
+            native_language="hi",
+            current_level=UserLevel.B1,  # TODO: Get from user preferences
+            correction_style="balanced",
+            voice_speed=1.0,
+            voice_gender="female",
+        )
+
+        # Map conversation type
+        conv_type_map = {
+            "free_talk": AIConversationType.FREE_TALK,
+            "scenario": AIConversationType.SCENARIO,
+            "impromptu": AIConversationType.IMPROMPTU,
+            "read_aloud": AIConversationType.READ_ALOUD,
+            "daily_challenge": AIConversationType.DAILY_CHALLENGE,
+        }
+        ai_conv_type = conv_type_map.get(
+            conversation.conversation_type,
+            AIConversationType.FREE_TALK
+        )
+
+        return create_initial_state(
+            session_id=conversation.session_id,
+            conversation_id=str(conversation.id),
+            user_context=user_context,
+            conversation_type=ai_conv_type,
+        )
+
+    async def _process_ai_turn(
+        self,
+        state: ConversationState,
+        user_input: str,
+        audio_data: bytes | None = None,
+    ) -> dict[str, Any]:
         """
+        Process a conversation turn through LangGraph.
+        
+        Handles STT (if audio), LLM response generation, assessment, and TTS.
+        """
+        try:
+            graph = get_conversation_graph()
+            
+            result = await graph.process_turn(
+                state=state,
+                user_input=user_input,
+                audio_data=audio_data,
+            )
+            
+            return result
+            
+        except Exception as e:
+            logger.error(
+                "AI processing failed, using fallback",
+                error=str(e),
+            )
+            # Fallback to simple response if AI fails
+            return {
+                "response_text": self._generate_fallback_response(user_input),
+                "response_audio": None,
+                "feedback": None,
+                "state": state,
+            }
+
+    def _generate_fallback_response(self, user_input: str) -> str:
+        """Generate fallback response if AI fails."""
+        import random
         responses = [
-            f"That's interesting! You mentioned '{user_input[:50]}...' - could you tell me more about that?",
-            "Great point! Let me ask you a follow-up question about that.",
+            "That's interesting! Could you tell me more about that?",
+            "Great point! What else would you like to share?",
             "I understand. Can you elaborate on that thought?",
             "Excellent! Your English is improving. What else would you like to discuss?",
         ]
-        import random
-
         return random.choice(responses)
 
-    async def _generate_placeholder_feedback(
+    async def _store_feedback(
         self,
         conversation_id: UUID,
         message_id: UUID,
-        _content: str,  # Prefixed with _ as unused until AI integration
+        feedback_data: dict | None,
     ) -> FeedbackResponse | None:
         """
-        Generate placeholder feedback.
-
-        TODO: Replace with actual AI feedback generation.
+        Store AI-generated feedback in database.
+        
+        Converts LangGraph feedback format to FeedbackReport.
         """
-        import random
+        if not feedback_data:
+            return None
 
         feedback = FeedbackReport(
             conversation_id=conversation_id,
             message_id=message_id,
             feedback_type="message",
             pronunciation={
-                "score": random.randint(70, 95),
+                "score": feedback_data.get("pronunciation", 80),
                 "issues": [],
-                "suggestions": ["Good pronunciation!"],
+                "suggestions": [],
             },
             grammar={
-                "score": random.randint(75, 98),
-                "issues": [],
-                "suggestions": ["Your grammar is correct."],
+                "score": feedback_data.get("grammar", 80),
+                "errors": feedback_data.get("grammar_errors", []),
+                "suggestions": [],
             },
             vocabulary={
-                "score": random.randint(70, 90),
+                "score": feedback_data.get("vocabulary", 80),
                 "advanced_words": [],
-                "suggestions": ["Try using more varied vocabulary."],
+                "suggestions": feedback_data.get("vocabulary_suggestions", []),
             },
             fluency={
-                "score": random.randint(72, 92),
+                "score": feedback_data.get("fluency", 80),
                 "issues": [],
-                "suggestions": ["Good flow!"],
+                "suggestions": [],
             },
+            text_feedback=feedback_data.get("text_feedback", ""),
         )
 
         self.session.add(feedback)
@@ -356,6 +498,132 @@ class ConversationService:
         await self.session.refresh(feedback)
 
         return FeedbackResponse.model_validate(feedback)
+
+    def _generate_suggestions(self, feedback_data: dict | None) -> list[str]:
+        """Generate conversation suggestions based on feedback."""
+        suggestions = feedback_data.get("suggestions", []) if feedback_data else []
+        
+        # Add default suggestions if none provided
+        if not suggestions:
+            suggestions = [
+                "Tell me more about that.",
+                "What do you think?",
+                "Can you give an example?",
+            ]
+        
+        return suggestions[:3]  # Return top 3
+
+    def _serialize_ai_state(self, state: dict) -> dict:
+        """Serialize AI state for database storage."""
+        from datetime import datetime
+        from enum import Enum
+        
+        def serialize_value(val):
+            """Recursively serialize a value to JSON-compatible format."""
+            if val is None:
+                return None
+            if isinstance(val, Enum):
+                return val.value
+            if isinstance(val, datetime):
+                return val.isoformat()
+            if isinstance(val, (str, int, float, bool)):
+                return val
+            if isinstance(val, dict):
+                return {k: serialize_value(v) for k, v in val.items()}
+            if isinstance(val, (list, tuple)):
+                return [serialize_value(item) for item in val]
+            if hasattr(val, "__dict__"):
+                return serialize_value(val.__dict__)
+            return str(val)  # Fallback to string
+        
+        # Remove non-serializable fields
+        serializable = {}
+        for key, value in state.items():
+            if key.startswith("_"):
+                continue  # Skip internal fields
+            if key == "messages":
+                # Convert LangChain messages to simple dicts
+                serializable["messages"] = [
+                    {"role": getattr(m, "type", "user"), "content": m.content}
+                    for m in value
+                ] if value else []
+            elif key in ("current_audio_data", "current_response_audio"):
+                continue  # Skip binary data
+            elif key in ("user_context", "scenario_context"):
+                # Convert dataclass to dict
+                if value:
+                    serializable[key] = serialize_value(value.__dict__) if hasattr(value, "__dict__") else serialize_value(value)
+            elif key == "assessment_results":
+                # Convert assessment results
+                serializable[key] = [
+                    serialize_value(a.__dict__) if hasattr(a, "__dict__") else serialize_value(a)
+                    for a in value
+                ] if value else []
+            elif key == "pending_feedback":
+                # Convert pending feedback
+                serializable[key] = [
+                    serialize_value(f.__dict__) if hasattr(f, "__dict__") else serialize_value(f)
+                    for f in value
+                ] if value else []
+            else:
+                serializable[key] = serialize_value(value)
+        return serializable
+
+    def _deserialize_ai_state(self, state_data: dict) -> ConversationState | None:
+        """Deserialize AI state from database."""
+        if not state_data:
+            return None
+        
+        try:
+            from datetime import datetime
+            from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+            from app.ai.orchestration.states import (
+                ConversationType as AIConversationType,
+                ConversationStatus,
+                UserLevel,
+            )
+            
+            # Reconstruct messages
+            messages = []
+            for msg in state_data.get("messages", []):
+                role = msg.get("role", "user")
+                content = msg.get("content", "")
+                if role == "system":
+                    messages.append(SystemMessage(content=content))
+                elif role == "ai" or role == "assistant":
+                    messages.append(AIMessage(content=content))
+                else:
+                    messages.append(HumanMessage(content=content))
+            
+            state_data["messages"] = messages
+            
+            # Reconstruct enums from string values
+            if "conversation_type" in state_data and isinstance(state_data["conversation_type"], str):
+                state_data["conversation_type"] = AIConversationType(state_data["conversation_type"])
+            
+            if "status" in state_data and isinstance(state_data["status"], str):
+                state_data["status"] = ConversationStatus(state_data["status"])
+            
+            # Reconstruct user context
+            if "user_context" in state_data and isinstance(state_data["user_context"], dict):
+                user_ctx = state_data["user_context"]
+                
+                # Convert enum strings back to enums
+                if "current_level" in user_ctx and isinstance(user_ctx["current_level"], str):
+                    user_ctx["current_level"] = UserLevel(user_ctx["current_level"])
+                if "target_level" in user_ctx and isinstance(user_ctx["target_level"], str):
+                    user_ctx["target_level"] = UserLevel(user_ctx["target_level"])
+                
+                # Convert datetime strings back to datetime
+                if "session_start_time" in user_ctx and isinstance(user_ctx["session_start_time"], str):
+                    user_ctx["session_start_time"] = datetime.fromisoformat(user_ctx["session_start_time"])
+                
+                state_data["user_context"] = UserContext(**user_ctx)
+            
+            return ConversationState(**state_data)
+        except Exception as e:
+            logger.warning("Failed to deserialize AI state", error=str(e))
+            return None
 
     # ========================================
     # End Conversation

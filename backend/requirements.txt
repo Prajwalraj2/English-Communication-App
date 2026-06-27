@@ -45,23 +45,33 @@ phonenumbers>=8.13.0
 nanoid>=2.0.0
 
 # ============================================
-# AI Packages - Add later when needed
+# AI Packages - Core AI Integration
 # ============================================
-# langchain>=0.3.0
-# langchain-openai>=0.2.0
-# langchain-anthropic>=0.2.0
-# langgraph>=0.2.0
-# openai>=1.50.0
-# anthropic>=0.30.0
-# deepgram-sdk>=3.5.0
-# elevenlabs>=1.5.0
-# azure-cognitiveservices-speech>=1.40.0
+# LangChain & LangGraph (Orchestration)
+langchain>=0.2.5
+langchain-openai>=0.1.8
+langchain-core>=0.2.0
+langgraph>=0.1.1
+
+# OpenAI (LLM)
+openai>=1.35.0
+
+# Deepgram (Speech-to-Text)
+deepgram-sdk>=3.2.0
+
+# ElevenLabs (Text-to-Speech)
+elevenlabs>=1.2.0
+
+# Optional AI Packages (uncomment when needed)
+# langchain-anthropic>=0.1.15
+# anthropic>=0.28.0
+# azure-cognitiveservices-speech>=1.37.0
 
 # ============================================
-# AWS Packages - Add later when needed
+# Cloud Storage (Cloudflare R2 / AWS S3)
 # ============================================
-# boto3>=1.35.0
-# aioboto3>=13.0.0
+boto3>=1.35.0
+aioboto3>=13.0.0
 
 # ============================================
 # OpenTelemetry - Add later when needed
